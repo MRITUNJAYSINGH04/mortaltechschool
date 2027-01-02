@@ -57,12 +57,14 @@ async function slot(where: string): Promise<string> {
 }
 /** The same, and the very first upload makes the private bucket. */
 const firstSlot = (where: string) => slot(where).catch(async () => { await call("bucket", { id: BUCKET, name: BUCKET, public: false }); return slot(where); });
+/** A post uses its pictures and videos, and its own cover picture on Instagram. */
+const USES = "(p.media ? m.id::text or p.extras #>> '{insta,cover,image}' = m.id::text)";
 /** A post still needs its files while it is a draft, waiting or failed, and for some days after it went out. */
-const needed = (days: number) => `exists (select 1 from social_posts p where p.media ? m.id::text and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - interval '${days} days'))))`;
+const needed = (days: number) => `exists (select 1 from social_posts p where ${USES} and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - interval '${days} days'))))`;
 /** Files that no waiting post needs any more, and uploads that never finished. Posted ones stay for some days, so "Use again" works. */
 export const unneeded = (days: number) => query<Media>(
   `select ${FIELDS} from media m where (m.purpose = 'social' or not m.ready) and (m.ready or m.path like 'drive:%' or m.path like 'parts:%' or m.created_at < now() - interval '2 days') and not m.gone and m.path not like 'link:%'
-     and (m.created_at < now() - interval '2 days' or exists (select 1 from social_posts p where p.media ? m.id::text))
+     and (m.created_at < now() - interval '2 days' or exists (select 1 from social_posts p where ${USES}))
      and not ${needed(days)} order by m.created_at limit 50`);
 async function makeRoom(size: number) {
   let { bytes } = await storageUsed();
@@ -217,7 +219,7 @@ export async function linkTo(media: Media, seconds: number, as = ""): Promise<st
 export async function removeMedia(media: Media, days: number | "never used"): Promise<boolean> {
   const mine = await tx(async (run) => {
     if (!(await run("select 1 from media where id = $1 and not gone for update", [media.id])).length) return false;
-    const free = days === "never used" ? "not exists (select 1 from social_posts p where p.media ? m.id::text)" : `not ${needed(days)}`;
+    const free = days === "never used" ? `not exists (select 1 from social_posts p where ${USES})` : `not ${needed(days)}`;
     return (await run(`update media m set gone = true where id = $1 and ${free} returning id`, [media.id])).length > 0;
   });
   if (!mine) return false;
@@ -240,7 +242,7 @@ async function erase(media: Media) {
 
 /** When the admin takes a file out of a post they are still writing. A file that some post uses stays. */
 export async function dropUnused(id: string) {
-  const [media] = await query<Media>(`select ${FIELDS} from media m where id = $1 and purpose = 'social' and not gone and not exists (select 1 from social_posts p where p.media ? m.id::text)`, [id]);
+  const [media] = await query<Media>(`select ${FIELDS} from media m where id = $1 and purpose = 'social' and not gone and not exists (select 1 from social_posts p where ${USES})`, [id]);
   if (media) await removeMedia(media, "never used");
 }
 

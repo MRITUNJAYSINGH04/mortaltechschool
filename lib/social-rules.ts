@@ -1,5 +1,6 @@
 /* What each platform accepts in a post. */
 import { HANDLE, MOST_PAGES, MOST_TAGS, MOST_TOGETHER, type Extras } from "./carousel.ts";
+import { instaProblems } from "./insta.ts";
 import type { Platform, PostMedia } from "./social.ts";
 
 /** What each platform accepts, so a mistake shows while writing and not after posting. Used in the browser and again on the server. */
@@ -21,15 +22,17 @@ export const LONG_DESCRIPTION = "YouTube descriptions can be up to 5,000 charact
 export function problemsFor(platform: Platform, { title, caption, link, media, extras }: Draft): string[] {
   const out: string[] = [], videos = media.filter(isVideo), pictures = media.length - videos.length;
   if (platform === "instagram") {
+    const story = Boolean(extras?.insta?.story);
     if (!media.length) out.push("Instagram needs a picture or a video.");
+    out.push(...instaProblems(extras?.insta, media, caption));
     if (media.length > MOST_PAGES) out.push(`Instagram takes up to ${MOST_PAGES} pages in one post.`);
-    if (caption.length > 2200) out.push("Instagram captions can be up to 2,200 characters.");
-    if ((caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).length > 30) out.push("Instagram allows up to 30 hashtags.");
+    if (!story && caption.length > 2200) out.push("Instagram captions can be up to 2,200 characters.");
+    if (!story && (caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).length > 30) out.push("Instagram allows up to 30 hashtags.");
     if (media.some((m) => m.type.startsWith("image/") && m.type !== "image/jpeg")) out.push("Instagram only takes JPEG pictures.");
-    if (media.some((m) => !isVideo(m) && m.width && m.height && (m.width / m.height < 0.795 || m.width / m.height > 1.92))) out.push("Instagram pictures have to be between 4:5 (tall) and 1.91:1 (wide). Press \"Arrange and trim\" to fix it.");
+    if (!story && media.some((m) => !isVideo(m) && m.width && m.height && (m.width / m.height < 0.795 || m.width / m.height > 1.92))) out.push("Instagram pictures have to be between 4:5 (tall) and 1.91:1 (wide). Press \"Arrange and trim\" to fix it.");
     if (videos.some((v) => v.size > INSTAGRAM_MOST)) out.push(TOO_BIG);
     if (videos.some((v) => (v.width ?? 0) > INSTAGRAM_WIDEST)) out.push(TOO_WIDE);
-    if (videos.some((v) => v.seconds && (v.seconds < 3 || v.seconds > 900))) out.push("Instagram reels have to be between 3 seconds and 15 minutes.");
+    if (!story && videos.some((v) => v.seconds && (v.seconds < 3 || v.seconds > 900))) out.push("Instagram reels have to be between 3 seconds and 15 minutes.");
     const together = extras?.together ?? [], tags = Object.values(extras?.pages ?? {}).map((p) => p.tags ?? []), odd = [...together, ...tags.flat()].find((n) => !HANDLE.test(n));
     if (odd) out.push(`"${odd.slice(0, 40)}" isn't an Instagram name. Use letters, numbers, dots and underscores.`);
     if (together.length > MOST_TOGETHER) out.push(`Instagram lets you share a post with up to ${MOST_TOGETHER} people.`);

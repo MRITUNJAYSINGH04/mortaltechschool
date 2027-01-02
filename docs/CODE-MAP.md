@@ -102,6 +102,7 @@ In `app/api/admin/`. Each one checks who is asking.
 | [short-links/route.ts](../app/api/admin/short-links/route.ts) | `/api/admin/short-links` | Makes, edits or deletes short links. |
 | [social/accounts/route.ts](../app/api/admin/social/accounts/route.ts) | `/api/admin/social/accounts` | Adds, changes or removes a connected social account. |
 | [social/drive/route.ts](../app/api/admin/social/drive/route.ts) | `/api/admin/social/drive` | Adds a video or picture to a social post from a Google Drive link. |
+| [social/instagram/route.ts](../app/api/admin/social/instagram/route.ts) | `/api/admin/social/instagram` | Looks up music and places on Instagram for a post that is being written. |
 | [social/posts/route.ts](../app/api/admin/social/posts/route.ts) | `/api/admin/social/posts` | Saves, schedules, retries or deletes social posts. |
 | [social/rules/route.ts](../app/api/admin/social/rules/route.ts) | `/api/admin/social/rules` | Saves, switches or deletes an Instagram auto DM, with its follow-ups. |
 | [social/youtube/route.ts](../app/api/admin/social/youtube/route.ts) | `/api/admin/social/youtube` | Reads YouTube comments and videos, answers comments, and starts an upload. |
@@ -209,8 +210,10 @@ In `components/admin/`.
 | [fields.tsx](../components/admin/fields.tsx) | Admin: the small form parts many editors share. |
 | [google-panel.tsx](../components/admin/google-panel.tsx) | Admin: connects Google for sign-in, for the Sheet, and for sending mail. |
 | [inbox.tsx](../components/admin/inbox.tsx) | Admin: reading and writing email. |
+| [insta-options.tsx](../components/admin/insta-options.tsx) | Admin: what Instagram offers for a post besides the caption. Only what its official API takes, and only what suits this kind of post. |
 | [link-page.tsx](../components/admin/link-page.tsx) | Admin: what is on /links, and the invite links of the groups. |
 | [login-form.tsx](../components/admin/login-form.tsx) | The admin sign-in form, and the one that makes the first password. |
+| [look-picker.tsx](../components/admin/look-picker.tsx) | Admin: chooses a filter for the pictures and videos of a post. It shows at once, and is only worked into the files when it is used. |
 | [mailboxes.tsx](../components/admin/mailboxes.tsx) | Admin: connects mailboxes. |
 | [nav.tsx](../components/admin/nav.tsx) | Admin: the menu. Each link shows only to people who may open that part. |
 | [note.tsx](../components/admin/note.tsx) | Admin: a short line that says whether something worked. |
@@ -238,6 +241,7 @@ In `components/admin/`.
 | [short-links.tsx](../components/admin/short-links.tsx) | Admin: makes and lists short links. |
 | [social-accounts.tsx](../components/admin/social-accounts.tsx) | Admin: connected accounts and their followers. |
 | [social-posts.tsx](../components/admin/social-posts.tsx) | Admin: writes and schedules posts. |
+| [song-picker.tsx](../components/admin/song-picker.tsx) | Admin: finds a song or a sound in Instagram's library and puts it on a reel. |
 | [stat.tsx](../components/admin/stat.tsx) | Admin: one figure with its change and a small graph. |
 | [table.tsx](../components/admin/table.tsx) | Admin: a plain table, page headings, the search box, and how dates are written. |
 | [takings.tsx](../components/admin/takings.tsx) | Admin: money earned for each period, with a graph. |
@@ -335,8 +339,10 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [groups.ts](../lib/groups.ts) | Communities, their channels and their chat. |
 | [guide-pdf.ts](../lib/guide-pdf.ts) | Turns a module's lessons into a PDF study guide. |
 | [http.ts](../lib/http.ts) | What every API route starts with: `answer` catches mistakes, `read` checks what came in, and `requireAdmin` or `requireViewer` checks who is asking. |
+| [insta.ts](../lib/insta.ts) | What Instagram itself offers for a post: music, cover, place, poll and the rest. Only what Meta's official API takes. Used by the form, the server and the tests. |
 | [link-page.ts](../lib/link-page.ts) | What the /links page holds. |
 | [links.ts](../lib/links.ts) | Understands YouTube, Vimeo, Drive and other links that admins paste. |
+| [looks.ts](../lib/looks.ts) | The filters for pictures and videos. They are our own, because Instagram keeps its filters inside its app. The page shows them and the browser draws them in the same way. |
 | [mail.ts](../lib/mail.ts) | Sends every email the site sends. |
 | [mailbox.ts](../lib/mailbox.ts) | Reads and sends mail through a connected mailbox, for the admin's Inbox. |
 | [markdown.ts](../lib/markdown.ts) | Reads the Markdown used in lesson notes. The lesson page and the PDF study guides both draw from this, so they always say the same thing. |
@@ -414,6 +420,7 @@ In `tests/`.
 | [dm-text.test.ts](../tests/dm-text.test.ts) | Words that start an auto DM. |
 | [fake-sheet.mjs](../tests/fake-sheet.mjs) | Runs the real Apps Script against a pretend Google Sheet, so the script itself is tested and not a copy of it. |
 | [follow-ups.test.ts](../tests/follow-ups.test.ts) | Follow-up DMs, from the first message to the last. |
+| [insta.test.ts](../tests/insta.test.ts) | What is sent to Instagram for each kind of post, and what is refused before. |
 | [learning.test.ts](../tests/learning.test.ts) | Progress, streaks and the pass mark. |
 | [links.test.ts](../tests/links.test.ts) | Links that admins paste. |
 | [pricing.test.ts](../tests/pricing.test.ts) | Prices in every country. |

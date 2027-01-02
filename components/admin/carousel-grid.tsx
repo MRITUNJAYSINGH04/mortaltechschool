@@ -1,7 +1,7 @@
 /* Admin: the pop-up that shows a post page by page, as Instagram will. Drag pages into order, choose their shape, and pick the part of each picture that shows. */
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from "react";
+import { type CSSProperties, useEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { fitsInstagram, LONGEST_ALT, MOST_PAGES, PLAIN, ratioOf, SHAPES, type Frame, type Shape } from "@/lib/carousel";
 import { Dialog } from "../dialog";
@@ -10,7 +10,7 @@ import type { PostFile } from "./post-media";
 
 type Part = { frame?: Frame; alt?: string; tags?: string };
 type Props = {
-  ref: RefObject<HTMLDialogElement | null>; media: PostFile[]; keyOf: (m: PostFile) => string; shape: Shape; ratio: number | null;
+  ref: RefObject<HTMLDialogElement | null>; media: PostFile[]; keyOf: (m: PostFile) => string; shape: Shape; ratio: number | null; /** The filter that is on, as CSS. */ look: string;
   onShape: (shape: Shape) => void; onMove: (from: string, to: string | number) => void; onSort: () => void; onChange: (key: string, part: Part) => void; onRemove: (m: PostFile) => void; onAdd: (event: ChangeEvent<HTMLInputElement>) => void; onClose: () => void;
 };
 const isVideo = (m: PostFile) => m.type.startsWith("video/");
@@ -23,12 +23,12 @@ function Page({ file: m, ratio, trims }: { file: PostFile; ratio: number; trims:
       {!src ? <span className="absolute inset-0 grid place-items-center p-1 text-center text-xs text-muted">One moment…</span>
         : isVideo(m) ? <video src={src} muted playsInline preload="metadata" tabIndex={-1} className={`pointer-events-none absolute inset-0 size-full ${show}`} />
         // eslint-disable-next-line @next/next/no-img-element
-        : <img src={src} alt="" draggable={false} className={`pointer-events-none absolute inset-0 size-full ${show}`} style={whole || !trims ? undefined : { objectPosition: `${x * 100}% ${y * 100}%`, transform: `scale(${zoom})`, transformOrigin: `${x * 100}% ${y * 100}%` }} />}
+        : <img src={src} alt="" draggable={false} className={`pointer-events-none absolute inset-0 size-full ${show}`} style={whole || !trims ? { filter: "var(--look)" } : { filter: "var(--look)", objectPosition: `${x * 100}% ${y * 100}%`, transform: `scale(${zoom})`, transformOrigin: `${x * 100}% ${y * 100}%` }} />}
     </span>
   );
 }
 
-export function CarouselGrid({ ref, media, keyOf, shape, ratio, onShape, onMove, onSort, onChange, onRemove, onAdd, onClose }: Props) {
+export function CarouselGrid({ ref, media, keyOf, shape, ratio, look, onShape, onMove, onSort, onChange, onRemove, onAdd, onClose }: Props) {
   const [chosen, setChosen] = useState<string | null>(null), [dragging, setDragging] = useState<string | null>(null), [said, setSaid] = useState("");
   const held = useRef<{ key: string; x: number; y: number; going: boolean } | null>(null), dropped = useRef(false);
   const only = media.length === 1 ? media[0] : undefined, at = media.findIndex((m) => keyOf(m) === chosen), open = only ?? media[at], page = only ? 0 : at;
@@ -69,6 +69,7 @@ export function CarouselGrid({ ref, media, keyOf, shape, ratio, onShape, onMove,
 
   return (
     <Dialog ref={ref} wide stay title={open && !only ? `Page ${page + 1} of ${media.length}` : only ? "Trim" : "Arrange the pages"} onClose={() => { setChosen(null); onClose(); }}>
+      <div className="contents" style={{ "--look": look } as CSSProperties}>
       <p role="status" className="sr-only">{said}</p>
       {open ? <Editor key={keyOf(open)} file={open} ratio={tile} trims={trims} onChange={(part) => onChange(keyOf(open), part)}
         top={<ShapePicker shape={shape} onShape={onShape} />}
@@ -112,6 +113,7 @@ export function CarouselGrid({ ref, media, keyOf, shape, ratio, onShape, onMove,
           </div>
         </>
       )}
+      </div>
     </Dialog>
   );
 }

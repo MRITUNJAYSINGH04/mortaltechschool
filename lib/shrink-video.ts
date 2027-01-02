@@ -1,4 +1,5 @@
 /* Makes a copy of a video in the browser that meets Instagram's rules: at most 1080p, not too heavy, and with its index at the front. Nothing is sent anywhere while it works. */
+import { LOOKS, type Look } from "./looks.ts";
 import { INSTAGRAM_MOST, INSTAGRAM_WIDEST } from "./social-rules.ts";
 
 /** Instagram makes every video far lighter itself, so more than this is only weight. */
@@ -46,8 +47,8 @@ export async function readVideo(file: Blob): Promise<{ width: number; height: nu
   } catch { return null; } finally { input.dispose(); }
 }
 
-/** With `same`, the pictures and the sound are kept exactly, and only packed again. */
-export async function shrinkVideo(file: File, same: boolean, onProgress: (percent: number) => void, signal: AbortSignal): Promise<{ ok: true; file: File } | { ok: false; message: string }> {
+/** With `same`, the pictures and the sound are kept exactly, and only packed again. With a `look`, every picture of the video gets that filter. */
+export async function shrinkVideo(file: File, same: boolean, onProgress: (percent: number) => void, signal: AbortSignal, look: Look = "none"): Promise<{ ok: true; file: File } | { ok: false; message: string }> {
   const no = (message: string) => ({ ok: false as const, message });
   if (!same && !("VideoEncoder" in window)) return no("This browser can't make videos smaller. Use Chrome or Edge on a computer.");
   // Loaded only when it is needed, because it is big.
@@ -58,9 +59,11 @@ export async function shrinkVideo(file: File, same: boolean, onProgress: (percen
     if (!track) return no("There is no video in this file.");
     const target = new BufferTarget(), seconds = await input.computeDuration(), size = sizeFor(track.displayWidth, track.displayHeight), sound = await input.getPrimaryAudioTrack();
     const quick = same ? false : (await track.computePacketStats(200)).averagePacketRate > 61;
+    const css = LOOKS[look].css, canvas = css ? new OffscreenCanvas(size.width, size.height) : null, draw = canvas?.getContext("2d");
+    if (draw) draw.filter = css;
     const conversion = await Conversion.init({
       input, output: new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target }), tracks: "primary",
-      video: same ? {} : { codec: "avc", bitrate: bitrateFor(roomFor(seconds), seconds), ...size, ...(quick && { frameRate: 60 }), fit: "fill", forceTranscode: true },
+      video: same ? {} : { codec: "avc", bitrate: bitrateFor(roomFor(seconds), seconds), ...size, ...(quick && { frameRate: 60 }), fit: "fill", forceTranscode: true, ...(canvas && draw && { process: (sample) => { sample.draw(draw, 0, 0, size.width, size.height); return canvas; } }) },
       // Kept as it is when it already is AAC that Instagram takes.
       audio: { codec: "aac", ...(sound && sound.sampleRate > 48_000 && { sampleRate: 48_000 }), ...(sound && sound.numberOfChannels > 2 && { numberOfChannels: 2 }) },
     });
@@ -70,7 +73,7 @@ export async function shrinkVideo(file: File, same: boolean, onProgress: (percen
     signal.addEventListener("abort", stop);
     await conversion.execute().finally(() => signal.removeEventListener("abort", stop));
     if (!target.buffer || target.buffer.byteLength > INSTAGRAM_MOST) return no("The smaller copy is still too big. Make the video shorter.");
-    return { ok: true, file: new File([target.buffer], `${file.name.replace(/\.\w+$/, "")}${same ? "" : "-smaller"}.mp4`, { type: "video/mp4" }) };
+    return { ok: true, file: new File([target.buffer], `${file.name.replace(/\.\w+$/, "")}${same ? "" : css ? `-${look}` : "-smaller"}.mp4`, { type: "video/mp4" }) };
   } catch (error) {
     if (signal.aborted) return no("Stopped.");
     console.error("The video couldn't be made smaller:", error);

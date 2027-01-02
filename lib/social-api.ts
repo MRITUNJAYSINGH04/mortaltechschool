@@ -2,6 +2,7 @@
 import "server-only";
 import { appKeys, type AppKeys } from "./apps.ts";
 import { tagged, type Extras } from "./carousel.ts";
+import { kindOf, wishes } from "./insta.ts";
 import { isBig, linkTo, openToSend, type Media } from "./storage.ts";
 import { INSTAGRAM_WIDEST, TOO_WIDE, withLink } from "./social-rules.ts";
 import { saveToken, type NewAccount, type OpenAccount } from "./social.ts";
@@ -140,12 +141,12 @@ export async function freshToken(a: OpenAccount): Promise<string> {
 
 /* ---------- Publishing ---------- */
 
-export type Work = { title: string; caption: string; link: string; privacy: string; media: Media[]; extras?: Extras; until?: number };
+export type Work = { title: string; caption: string; link: string; privacy: string; media: Media[]; cover?: Media | null; extras?: Extras; until?: number };
 /** How long an upload may take. The server itself is stopped after five minutes. */
 const patience = (work: Work, most = 270_000) => AbortSignal.timeout(Math.max(20_000, Math.min(most, (work.until ?? Infinity) - Date.now())));
 export type Step = { children?: string[]; container?: string; asset?: string; sending?: boolean };
-/** Either it is out, or it needs another look after `wait` seconds. */
-export type Outcome = { id: string; link: string } | { wait: number; step: Step };
+/** Either it is out, or it needs another look after `wait` seconds. `note` says what didn't work although it is out. */
+export type Outcome = { id: string; link: string; note?: string } | { wait: number; step: Step };
 type Publish = (account: OpenAccount, token: string, work: Work, step: Step, save: (step: Step) => Promise<unknown>) => Promise<Outcome>;
 
 const isVideo = (m: Media) => m.type.startsWith("video/");
@@ -170,15 +171,21 @@ const instagram: Publish = async (a, token, work, step, save) => {
       }
     }
   };
-  // Words for people who can't see it, and the people on it. Instagram takes both for pictures only.
-  const about = (m: Media): Json => { const { alt, tags } = work.extras?.pages?.[m.id] ?? {}; return isVideo(m) ? {} : { ...(alt && { alt_text: alt }), ...(tags?.length && { user_tags: tagged(tags) }) }; };
-  const words: Json = { caption: work.caption, ...(work.extras?.together?.length && { collaborators: work.extras.together }) };
+  const insta = work.extras?.insta, kind = kindOf(work.media, insta), alone = kind !== "carousel";
+  // Words for people who can't see it, and the people on it. A place on the picture is for pictures only, and a video inside a carousel takes neither.
+  const about = (m: Media): Json => {
+    const { alt, tags } = work.extras?.pages?.[m.id] ?? {}, named = tags?.length ? { user_tags: isVideo(m) || kind === "story" ? tags.map((username) => ({ username })) : tagged(tags) } : {};
+    return isVideo(m) ? (alone ? named : {}) : { ...(alt && kind !== "story" && { alt_text: alt }), ...named };
+  };
+  // With several accounts, one of them can be a partner on the others' posts, but not on its own.
+  const own = a.handle.replace(/^@/, "").toLowerCase(), together = (work.extras?.together ?? []).filter((name) => name.toLowerCase() !== own);
+  const words = async (): Promise<Json> => ({ ...(kind !== "story" && { caption: work.caption, ...(together.length && { collaborators: together }) }), ...wishes(insta, kind, kind === "reel" && work.cover ? await linkTo(work.cover, HOURS) : undefined) });
   // It would take the whole file and then only say that something failed.
   if (!step.container && work.media.some((m) => isVideo(m) && (m.width ?? 0) > INSTAGRAM_WIDEST)) throw new SocialError(`${TOO_WIDE} Press "Use again" and then "Make it fit Instagram".`);
   if (!step.container) {
     if (work.media.length === 1) {
       const [m] = work.media as [Media];
-      return { wait: isVideo(m) ? 20 : 3, step: { container: await add(m, { ...words, ...about(m), ...(isVideo(m) && { media_type: "REELS", share_to_feed: true }) }) } };
+      return { wait: isVideo(m) ? 20 : 3, step: { container: await add(m, { ...(await words()), ...about(m) }) } };
     }
     const children = step.children ?? [], started = Date.now();
     if (children.length < work.media.length) {
@@ -192,13 +199,15 @@ const instagram: Publish = async (a, token, work, step, save) => {
       return { wait: work.media.some(isVideo) ? 20 : 3, step: { children } };
     }
     if ((await Promise.all(children.map(state))).some((s) => s !== "FINISHED")) return { wait: work.media.some(isVideo) ? 20 : 6, step };
-    return { wait: 3, step: { ...step, container: await make({ media_type: "CAROUSEL", children: children.join(","), ...words }) } };
+    return { wait: 3, step: { ...step, container: await make({ media_type: "CAROUSEL", children: children.join(","), ...(await words()) }) } };
   }
   if ((await state(step.container)) !== "FINISHED") return { wait: work.media.some(isVideo) ? 20 : 6, step };
   await save({ ...step, sending: true });
   const { data } = await ask<{ id: string }>(`${me}/media_publish`, { token, json: { creation_id: step.container } });
   const link = await ask<{ permalink?: string }>(`${GRAPH}/${data.id}?fields=permalink`, { token }).then((r) => r.data.permalink, () => undefined);
-  return { id: data.id, link: link ?? `https://www.instagram.com/${a.handle}/` };
+  // It is out by now, so nothing here may count as a failed post.
+  const note = insta?.quiet && kind !== "story" ? await ask(`${GRAPH}/${data.id}?comment_enabled=false`, { token, method: "POST" }).then(() => undefined, (error: Error) => `It is posted, but the comments are still on. Switch them off in the Instagram app. (${error.message})`) : undefined;
+  return { id: data.id, link: link ?? `https://www.instagram.com/${own}/`, note };
 };
 
 const facebook: Publish = async (a, token, work, step, save) => {
@@ -346,6 +355,22 @@ const linkedin: Publish = async (a, token, work, step, save) => {
 const PUBLISH = { instagram, facebook, youtube, linkedin };
 export async function publish(a: OpenAccount, work: Work, step: Step, save: (step: Step) => Promise<unknown>): Promise<Outcome> {
   return PUBLISH[a.platform](a, await freshToken(a), work, step, save);
+}
+
+/* ---------- Music and places for Instagram ---------- */
+
+export type Song = { id: string; title: string; artist: string; picture: string; seconds: number; preview: string };
+/** Instagram's own library, as far as other apps may use it. Without words it gives what is popular right now. */
+export async function findSongs(a: OpenAccount, kind: "music" | "original_sound", words: string): Promise<Song[]> {
+  type Found = { audio_id: string; title?: string; display_artist?: string; ig_username?: string; cover_artwork_thumbnail_uri?: string; profile_picture_url?: string; duration_in_ms?: number; download_url?: string };
+  const { data } = await ask<{ audio?: Found[]; data?: Found[] }>(`${GRAPH}/ig_audio?${new URLSearchParams({ audio_type: kind, user_id: a.external_id, ...(words && { search_query: words }) })}`, { token: await freshToken(a) });
+  return (data.audio ?? data.data ?? []).filter((s) => s.audio_id).slice(0, 50).map((s) => ({ id: String(s.audio_id), title: s.title || "Original sound", artist: s.display_artist || (s.ig_username ? `@${s.ig_username}` : ""), picture: s.cover_artwork_thumbnail_uri || s.profile_picture_url || "", seconds: Math.round((s.duration_in_ms ?? 0) / 1000), preview: s.download_url ?? "" }));
+}
+export type Place = { id: string; name: string; where: string };
+/** Places are Facebook Pages with an address. */
+export async function findPlaces(a: OpenAccount, words: string): Promise<Place[]> {
+  const { data } = await ask<{ data?: { id: string; name: string; location?: { street?: string; city?: string; country?: string; latitude?: number } }[] }>(`${GRAPH}/pages/search?${new URLSearchParams({ q: words, fields: "id,name,location" })}`, { token: await freshToken(a) });
+  return (data.data ?? []).filter((p) => p.location?.latitude !== undefined || p.location?.city).slice(0, 20).map((p) => ({ id: p.id, name: p.name, where: [p.location?.street, p.location?.city, p.location?.country].filter(Boolean).join(", ") }));
 }
 
 /* ---------- Instagram comments and messages ---------- */

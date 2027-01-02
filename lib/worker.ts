@@ -12,14 +12,15 @@ import { openAccounts, saveFollowers, setProblem } from "./social.ts";
 import { removeMedia, unneeded, type Media } from "./storage.ts";
 import { findComments, sendReplies, tidyReplies } from "./youtube.ts";
 
-type Due = { id: string; account_id: string; step: Step; tries: number; title: string; caption: string; link: string; privacy: string; media: Media[]; extras: Extras };
+type Due = { id: string; account_id: string; step: Step; tries: number; title: string; caption: string; link: string; privacy: string; media: Media[]; cover: Media | null; extras: Extras };
 
 /** Takes posts whose time has come. A post being worked on is hidden from other workers for a while, and comes back if its worker stopped half-way. */
 const take = () => query<Due>(
   `with due as (select t.id from social_targets t join social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now() order by t.next_at limit 4 for update of t skip locked),
      mine as (update social_targets t set status = 'working', tries = tries + 1, next_at = now() + interval '6 minutes' from due where t.id = due.id returning t.id, t.account_id, t.post_id, t.step, t.tries)
    select m.id, m.account_id, m.step, m.tries, p.title, p.caption, p.link, p.privacy, p.extras,
-     coalesce((select jsonb_agg(to_jsonb(x) order by o.n) from jsonb_array_elements_text(p.media) with ordinality o(id, n) join media x on x.id = o.id::uuid), '[]') as media
+     coalesce((select jsonb_agg(to_jsonb(x) order by o.n) from jsonb_array_elements_text(p.media) with ordinality o(id, n) join media x on x.id = o.id::uuid), '[]') as media,
+     (select to_jsonb(x) from media x where x.id::text = p.extras #>> '{insta,cover,image}') as cover
    from mine m join social_posts p on p.id = m.post_id`);
 
 const MAX_LOOKS = 40;
@@ -37,6 +38,7 @@ async function work(job: Due, until: number) {
   const [account] = await openAccounts([job.account_id]);
   if (!account) return;
   if (job.media.some((m) => m.gone)) return fail("The file has been deleted from storage.");
+  if (job.extras.insta?.cover?.image && account.platform === "instagram" && (!job.cover || job.cover.gone)) return fail("The cover picture has been deleted from storage. Press \"Use again\" and choose another one.");
   if (!begun(job.step)) {
     const [{ n }] = (await query<{ n: number }>("select count(*)::int as n from social_targets where account_id = $1 and posted_at > now() - interval '24 hours'", [account.id])) as [{ n: number }];
     if (n >= account.daily_limit) { await query("update social_targets set tries = 0 where id = $1", [job.id]); return later(1800, `Waiting: this account has reached its ${account.daily_limit} posts for 24 hours.`); }
@@ -44,7 +46,7 @@ async function work(job: Due, until: number) {
   try {
     const result = await publish(account, { ...job, until }, job.step, save);
     if ("wait" in result) { if (job.tries >= MAX_LOOKS) return fail("It was still being processed after a long wait."); await save(result.step); return later(result.wait); }
-    await query("update social_targets set status = 'posted', external_id = $2, link = $3, problem = '', posted_at = now() where id = $1", [job.id, result.id, result.link]);
+    await query("update social_targets set status = 'posted', external_id = $2, link = $3, problem = $4, posted_at = now() where id = $1", [job.id, result.id, result.link, (result.note ?? "").slice(0, 300)]);
   } catch (error) {
     const known = error instanceof SocialError ? error : null, problem = known?.message ?? "Something went wrong on our side.";
     if (!known) console.error("A post failed:", error);

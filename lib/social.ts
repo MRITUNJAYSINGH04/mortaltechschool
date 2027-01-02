@@ -59,7 +59,7 @@ export type PostInput = { id: string | null; title: string; caption: string; lin
 export async function savePost(p: PostInput): Promise<string | null> {
   return tx(async (run) => {
     // Held until the post is saved, so the clean-up can't delete a file at the same moment.
-    const files = [...new Set(p.media)];
+    const cover = p.extras?.insta?.cover?.image, files = [...new Set([...p.media, ...(cover ? [cover] : [])])];
     if (files.length && (await run("select id from media where id = any($1::uuid[]) and ready and not gone order by id for update", [files])).length < files.length) throw new Problem(409, "One of the files has been deleted from storage. Take it out and add it again.");
     const values = [p.title, p.caption, p.link, p.privacy, JSON.stringify(p.media), p.draft ? "draft" : "queued", p.runAt, JSON.stringify(p.extras ?? {})];
     let id = p.id;

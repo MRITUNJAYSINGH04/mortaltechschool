@@ -1,5 +1,8 @@
 /* A post with several pages (a carousel): the order, the shape of the pages, and which part of each picture shows. Used by the pop-up that arranges them, and checked in tests. */
 
+import type { Insta } from "./insta.ts";
+import type { Look } from "./looks.ts";
+
 /** Which part of a picture shows. `x` and `y` go from 0 (left, top) to 1 (right, bottom). With `whole` nothing is cut off, and the rest is filled with `colour`. */
 export type Frame = { x: number; y: number; zoom: number; whole: boolean; colour: string };
 export const PLAIN: Frame = { x: 0.5, y: 0.5, zoom: 1, whole: false, colour: "#000000" };
@@ -20,12 +23,12 @@ export const shapeOf = (shape: Shape, first: Size | undefined): number | null =>
   return { tall: TALLEST, square: 1, wide: WIDEST }[shape];
 };
 
-export type Cut = { ratio: number | null; frame: Frame };
+export type Cut = { ratio: number | null; frame: Frame; look?: Look };
 const same = (a: number, b: number) => Math.abs(a - b) / b < 0.012;
 /** Whether a picture has to be made again: `had` is how it was made last time, and `own` is its shape before any trimming. */
 export function differs(had: Cut, want: Cut, own: number | null) {
   const a = had.ratio ?? own, b = want.ratio ?? own;
-  return (a !== null && b !== null && !same(a, b)) || JSON.stringify(had.frame) !== JSON.stringify(want.frame);
+  return (a !== null && b !== null && !same(a, b)) || JSON.stringify(had.frame) !== JSON.stringify(want.frame) || (had.look ?? "none") !== (want.look ?? "none");
 }
 
 /** Where to take the picture from and where to put it, in pixels. */
@@ -49,8 +52,8 @@ const names = new Intl.Collator("en", { numeric: true });
 /** 2.jpg comes before 10.jpg. */
 export const byName = <T extends { name: string }>(list: T[]) => [...list].sort((a, b) => names.compare(a.name, b.name));
 
-/** What goes with a post besides its caption. `pages` is kept by file. */
-export type Extras = { pages?: Record<string, { alt?: string; tags?: string[] }>; together?: string[] };
+/** What goes with a post besides its caption. `pages` is kept by file, and `insta` is for Instagram alone. */
+export type Extras = { pages?: Record<string, { alt?: string; tags?: string[] }>; together?: string[]; insta?: Insta };
 export const HANDLE = /^[a-z0-9._]{1,30}$/i;
 /** "@one, two" becomes one and two. */
 export const handles = (text: string) => [...new Set(text.split(/[\s,]+/).map((n) => n.replace(/^@/, "")).filter(Boolean))];

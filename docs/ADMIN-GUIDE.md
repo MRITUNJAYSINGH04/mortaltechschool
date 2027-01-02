@@ -144,6 +144,26 @@ Read and answer your Gmail or other mail here. Connect it with an **app password
 
 Write once, tick the accounts, press **Upload** and pick pictures or a video from your computer or phone, up to 500 MB. It shows at once and you can play it. Write the caption while it uploads, then post now or at a time you pick. To use a file that is already on Google Drive, paste its link and press **Add**. The free storage holds 1 GB at a time. Videos are deleted from it two days after they are posted, or sooner when a new one needs the room. Instagram takes no 4K and no more than 300 MB. With **Make videos fit Instagram** ticked, such a video is first made into a lighter 1080p copy, in your browser. Keep the page open until that is done. In a post you saved earlier, press **Make it fit Instagram** under the video. To send the full 4K to YouTube, take the tick away. Each account shows **posted**, or why it didn't work, with a button to try again.
 
+### Filters, music and the rest of Instagram
+
+**Filter:** press one to see it on your post, then **Use this filter**. It is worked into the file, so every platform gets it. To go back, choose **None**. These are our own filters, because Instagram keeps its own inside its app.
+
+Tick an Instagram account and the box **For Instagram** opens. It shows only what fits your post:
+
+| What | For | Good to know |
+| --- | --- | --- |
+| **Story** | One picture or video | Goes out without the caption. A video can be up to 60 seconds |
+| **Music** | Reels | Search Instagram's library, listen, and set how loud the song and your own sound are. The song always plays from its start |
+| **Cover** | Reels | A moment of the video, or your own picture |
+| **Tag people** | Everything | `@name, @name`. Their accounts have to be public. In a carousel, press a picture to tag people on it |
+| **Place** | Everything but stories | Only there if Meta allows it for your app |
+| **Under the caption** | Everything but stories | A poll, or a request for comments. The caption is the question |
+| **Who sees it first** | Reels | A trial reel goes to people who don't follow you |
+| **Turn off comments** | Everything but stories | Auto DMs for comments can't work on that post |
+| **Labels** | Everything | Made with AI. Paid partnership is not for stories |
+
+Everything you choose goes to all the Instagram accounts you ticked. Instagram doesn't let other apps hide the like and view counts. Open the post in the Instagram app, press the three dots, and hide them there.
+
 ### A post with several pages (carousel)
 
 ![Arranging the pages of a post](images/admin-carousel.webp)
