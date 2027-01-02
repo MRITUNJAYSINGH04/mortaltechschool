@@ -110,7 +110,7 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
       const reply = await uploadFile(ready, "social", (percent) => go(percent < 100 ? { percent } : { state: "Nearly done", percent }), control.signal);
       if (!reply.ok) return failed(reply.message);
       if (control.signal.aborted) return void forgetFile(reply.file.id);
-      if (!isPicture(mine)) given.current.delete(key); // pictures are kept, in case they are trimmed another way
+      if (!isPicture(mine) && fit) given.current.delete(key); // kept otherwise: a picture may be trimmed another way, and a video may still have to fit Instagram
       go({ ...reply.file, state: undefined, percent: undefined });
       if (old) void forgetFile(old);
     }).catch((error: Error) => { console.error(error); go({ failed: "Something went wrong. Try again.", state: undefined }); });
